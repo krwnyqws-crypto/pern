@@ -1,0 +1,1537 @@
+# 📚 מפרט API מלא - פלטפורמת בלוג
+
+## 🎯 סקירה כללית
+
+### Base URL
+```
+http://localhost:3000/api
+```
+
+### Authentication
+רוב הנתיבים דורשים JWT Token ב-Header:
+```
+Authorization: Bearer <token>
+```
+
+### Response Format
+כל התגובות במבנה אחיד:
+```json
+{
+  "success": true,
+  "data": {...},
+  "message": "הודעה אופציונלית"
+}
+```
+
+### Error Format
+```json
+{
+  "success": false,
+  "error": {
+    "code": "ERROR_CODE",
+    "message": "הודעת שגיאה",
+    "details": {} // אופציונלי
+  }
+}
+```
+
+---
+
+# 🔐 1. Authentication & Authorization
+
+## 1.1 הרשמה והתחברות
+
+### POST `/api/auth/register`
+**הרשאות:** ציבורי  
+**תיאור:** יצירת משתמש חדש
+
+**Request Body:**
+```json
+{
+  "email": "user@example.com",     // required, valid email
+  "password": "password123",       // required, min 6 chars
+  "firstName": "ישראל",            // optional
+  "lastName": "ישראלי"             // optional
+}
+```
+
+**Response:** `201 Created`
+```json
+{
+  "success": true,
+  "data": {
+    "user": {
+      "id": "uuid",
+      "email": "user@example.com",
+      "firstName": "ישראל",
+      "lastName": "ישראלי",
+      "role": "USER",
+      "createdAt": "2026-01-14T10:00:00Z",
+      "updatedAt": "2026-01-14T10:00:00Z"
+    },
+    "token": "jwt-token-here",
+    "refreshToken": "refresh-token-here"
+  }
+}
+```
+
+**Errors:**
+- `400` - נתונים לא תקינים (אימייל/סיסמה)
+- `409` - משתמש כבר קיים
+
+---
+
+### POST `/api/auth/login`
+**הרשאות:** ציבורי  
+**תיאור:** התחברות למערכת
+
+**Request Body:**
+```json
+{
+  "email": "user@example.com",
+  "password": "password123"
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uuid",
+      "title": "כותרת הפוסט",
+      "likeCount": 342,
+      "commentCount": 89,
+      "author": {
+        "id": "uuid",
+        "firstName": "ישראל",
+        "lastName": "ישראלי"
+      },
+      "createdAt": "2026-01-14T10:00:00Z"
+    }
+  ]
+}
+```
+
+---
+
+### GET `/api/stats/categories/top`
+**הרשאות:** ציבורי  
+**תיאור:** הקטגוריות הפופולריות ביותר
+
+**Query Parameters:**
+```
+limit=10
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uuid",
+      "name": "טכנולוגיה",
+      "postCount": 542,
+      "totalLikes": 8934,
+      "totalComments": 3421
+    }
+  ]
+}
+```
+
+---
+
+# 🔍 8. Search
+
+### GET `/api/search`
+**הרשאות:** ציבורי  
+**תיאור:** חיפוש גלובלי (פוסטים, משתמשים, קטגוריות)
+
+**Query Parameters:**
+```
+q=keyword         // required, min 2 chars
+type=all|posts|users|categories  // default: all
+page=1
+limit=20
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "posts": [
+      {
+        "id": "uuid",
+        "title": "כותרת עם keyword",
+        "excerpt": "...keyword...",
+        "relevanceScore": 0.95
+      }
+    ],
+    "users": [
+      {
+        "id": "uuid",
+        "firstName": "ישראל",
+        "lastName": "ישראלי",
+        "postsCount": 15
+      }
+    ],
+    "categories": [
+      {
+        "id": "uuid",
+        "name": "טכנולוגיה",
+        "postCount": 42
+      }
+    ],
+    "pagination": {
+      "page": 1,
+      "limit": 20
+    }
+  }
+}
+```
+
+---
+
+# 🔔 9. Notifications (אופציונלי - להרחבה עתידית)
+
+### GET `/api/notifications`
+**הרשאות:** USER+  
+**תיאור:** קבלת התראות של המשתמש
+
+**Query Parameters:**
+```
+page=1
+limit=20
+unreadOnly=false
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "notifications": [
+      {
+        "id": "uuid",
+        "type": "COMMENT|LIKE|MENTION",
+        "message": "דני כהן הגיב על הפוסט שלך",
+        "relatedPost": {
+          "id": "uuid",
+          "title": "כותרת הפוסט"
+        },
+        "isRead": false,
+        "createdAt": "2026-01-14T11:00:00Z"
+      }
+    ],
+    "unreadCount": 5,
+    "pagination": {
+      "total": 45,
+      "page": 1,
+      "limit": 20
+    }
+  }
+}
+```
+
+---
+
+### PUT `/api/notifications/:id/read`
+**הרשאות:** USER+  
+**תיאור:** סימון התראה כנקראה
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "message": "ההתראה סומנה כנקראה"
+}
+```
+
+---
+
+### PUT `/api/notifications/read-all`
+**הרשאות:** USER+  
+**תיאור:** סימון כל ההתראות כנקראו
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "message": "כל ההתראות סומנו כנקראו"
+}
+```
+
+---
+
+# 📤 10. File Upload (אופציונלי)
+
+### POST `/api/upload/image`
+**הרשאות:** USER+  
+**תיאור:** העלאת תמונה
+
+**Request:** `multipart/form-data`
+```
+file: (binary) // max 5MB, types: jpg, jpeg, png, gif, webp
+```
+
+**Response:** `201 Created`
+```json
+{
+  "success": true,
+  "data": {
+    "url": "https://cdn.example.com/images/uuid.jpg",
+    "filename": "uuid.jpg",
+    "size": 245678,
+    "mimeType": "image/jpeg"
+  }
+}
+```
+
+**Errors:**
+- `400` - קובץ לא תקין (גודל/סוג)
+- `401` - לא מחובר
+
+---
+
+# 🛡️ מטריצת הרשאות מלאה
+
+| Resource | GET (List) | GET (Single) | POST (Create) | PUT (Update) | DELETE |
+|----------|-----------|--------------|---------------|--------------|--------|
+| **Auth** | - | ציבורי | ציבורי | - | - |
+| **Users** | ADMIN+ | עצמו/ADMIN+ | - | SUPER_ADMIN | SUPER_ADMIN |
+| **Profile (/auth/me)** | USER+ | USER+ | - | USER+ | USER+ |
+| **Categories** | ציבורי | ציבורי | ADMIN+ | ADMIN+ | ADMIN+* |
+| **Posts** | ציבורי | ציבורי | USER+ | בעלים/ADMIN+ | בעלים/ADMIN+ |
+| **Comments** | ציבורי | - | USER+ | בעלים/ADMIN+ | בעלים/ADMIN+ |
+| **Likes** | ציבורי | - | USER+ | - | USER+ |
+| **Stats** | ADMIN+ | ADMIN+ | - | - | - |
+| **Notifications** | USER+ | - | - | USER+ | - |
+
+\* מחיקת קטגוריה עם פוסטים דורשת SUPER_ADMIN + `force=true`
+
+---
+
+# 📋 Response Codes מלא
+
+| Code | Meaning | Usage |
+|------|---------|-------|
+| 200 | OK | פעולה הצליחה (GET, PUT, DELETE) |
+| 201 | Created | משאב נוצר בהצלחה (POST) |
+| 204 | No Content | פעולה הצליחה ללא תוכן להחזיר |
+| 400 | Bad Request | נתונים לא תקינים בבקשה |
+| 401 | Unauthorized | לא מחובר או Token לא תקין |
+| 403 | Forbidden | מחובר אבל אין הרשאה |
+| 404 | Not Found | משאב לא נמצא |
+| 409 | Conflict | משאב כבר קיים (duplicate) |
+| 422 | Unprocessable Entity | Validation errors |
+| 429 | Too Many Requests | Rate limit exceeded |
+| 500 | Internal Server Error | שגיאת שרת |
+| 503 | Service Unavailable | השרת לא זמין |
+
+---
+
+# 🔒 Security Headers
+
+כל התגובות כוללות:
+```
+Content-Type: application/json
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-XSS-Protection: 1; mode=block
+Strict-Transport-Security: max-age=31536000
+```
+
+---
+
+# 🚀 Rate Limiting
+
+| User Type | Limit |
+|-----------|-------|
+| ציבורי (לא מחובר) | 100 requests/hour |
+| USER | 1000 requests/hour |
+| ADMIN+ | 5000 requests/hour |
+
+Headers בתגובה:
+```
+X-RateLimit-Limit: 1000
+X-RateLimit-Remaining: 850
+X-RateLimit-Reset: 1642176000
+```
+
+---
+
+# 📝 Validation Rules
+
+## User
+- `email`: valid email format, max 255 chars
+- `password`: min 6 chars, max 128 chars
+- `firstName`, `lastName`: min 1 char, max 50 chars
+
+## Post
+- `title`: min 3 chars, max 200 chars
+- `content`: min 10 chars, max 50,000 chars
+- `imageUrls`: array, max 10 URLs, each max 500 chars
+
+## Comment
+- `content`: min 1 char, max 2,000 chars
+
+## Category
+- `name`: min 2 chars, max 50 chars, unique
+- `description`: max 500 chars
+
+---
+
+# 🎨 Best Practices
+
+## 1. Pagination
+כל נתיב שמחזיר רשימה תומך ב-pagination:
+```javascript
+{
+  "data": [...],
+  "pagination": {
+    "total": 150,
+    "page": 1,
+    "limit": 20,
+    "totalPages": 8
+  }
+}
+```
+
+## 2. Filtering
+שימוש ב-query parameters לסינון:
+```
+/api/posts?categoryId=uuid&userId=uuid&search=keyword
+```
+
+## 3. Sorting
+```
+/api/posts?sortBy=likes&order=desc
+```
+
+## 4. Field Selection (אופציונלי)
+```
+/api/posts?fields=id,title,author
+```
+
+## 5. Include Relations
+```
+/api/posts/:id?include=comments,author,category
+```
+
+---
+
+# 🧪 Example Requests
+
+## רישום משתמש חדש
+```bash
+curl -X POST http://localhost:3000/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "user@example.com",
+    "password": "password123",
+    "firstName": "ישראל",
+    "lastName": "ישראלי"
+  }'
+```
+
+## יצירת פוסט
+```bash
+curl -X POST http://localhost:3000/api/posts \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "כותרת הפוסט שלי",
+    "content": "תוכן מעניין...",
+    "categoryId": "category-uuid"
+  }'
+```
+
+## חיפוש פוסטים
+```bash
+curl "http://localhost:3000/api/posts?search=react&categoryId=uuid&sortBy=likes&order=desc"
+```
+
+## הוספת לייק
+```bash
+curl -X POST http://localhost:3000/api/posts/POST_ID/likes \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+---
+
+# 📚 סיכום נתיבים (Quick Reference)
+
+```
+Auth:
+  POST   /api/auth/register
+  POST   /api/auth/login
+  POST   /api/auth/refresh
+  POST   /api/auth/logout
+  GET    /api/auth/me
+  PUT    /api/auth/me
+  PUT    /api/auth/password
+  DELETE /api/auth/me
+
+Users:
+  GET    /api/users
+  GET    /api/users/:id
+  GET    /api/users/:id/posts
+  PUT    /api/users/:id/role
+  DELETE /api/users/:id
+
+Categories:
+  GET    /api/categories
+  GET    /api/categories/:id
+  GET    /api/categories/:id/posts
+  POST   /api/categories
+  PUT    /api/categories/:id
+  DELETE /api/categories/:id
+
+Posts:
+  GET    /api/posts
+  GET    /api/posts/:id
+  POST   /api/posts
+  PUT    /api/posts/:id
+  DELETE /api/posts/:id
+
+Comments:
+  GET    /api/posts/:postId/comments
+  POST   /api/posts/:postId/comments
+  PUT    /api/posts/:postId/comments/:id
+  DELETE /api/posts/:postId/comments/:id
+
+Likes:
+  GET    /api/posts/:postId/likes
+  POST   /api/posts/:postId/likes
+  DELETE /api/posts/:postId/likes
+
+Stats:
+  GET    /api/stats
+  GET    /api/stats/posts/top
+  GET    /api/stats/categories/top
+
+Search:
+  GET    /api/search
+
+Notifications:
+  GET    /api/notifications
+  PUT    /api/notifications/:id/read
+  PUT    /api/notifications/read-all
+
+Upload:
+  POST   /api/upload/image
+```
+
+---
+
+# ✅ סיום
+
+זהו מפרט API מלא ומקצועי שמכסה את כל הצרכים של פלטפורמת בלוג מודרנית.
+
+**נקודות חשובות:**
+- ✅ RESTful design מלא
+- ✅ Authentication & Authorization שלם
+- ✅ Pagination & Filtering בכל מקום
+- ✅ Error handling אחיד
+- ✅ Security best practices
+- ✅ Rate limiting
+- ✅ הרשאות מדורגות
+- ✅ מוכן להרחבה עתידית
+  "success": true,
+  "data": {
+    "user": {
+      "id": "uuid",
+      "email": "user@example.com",
+      "firstName": "ישראל",
+      "lastName": "ישראלי",
+      "role": "USER",
+      "createdAt": "2026-01-14T10:00:00Z"
+    },
+    "token": "jwt-token-here",
+    "refreshToken": "refresh-token-here"
+  }
+}
+```
+
+**Errors:**
+- `401` - אימייל או סיסמה שגויים
+- `400` - נתונים לא תקינים
+
+---
+
+### POST `/api/auth/refresh`
+**הרשאות:** ציבורי  
+**תיאור:** חידוש Token באמצעות Refresh Token
+
+**Request Body:**
+```json
+{
+  "refreshToken": "refresh-token-here"
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "token": "new-jwt-token",
+    "refreshToken": "new-refresh-token"
+  }
+}
+```
+
+**Errors:**
+- `401` - Refresh token לא תקין או פג תוקף
+
+---
+
+### POST `/api/auth/logout`
+**הרשאות:** USER+  
+**תיאור:** התנתקות (invalidate refresh token)
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "message": "התנתקת בהצלחה"
+}
+```
+
+---
+
+## 1.2 ניהול פרופיל אישי
+
+### GET `/api/auth/me`
+**הרשאות:** USER+  
+**תיאור:** קבלת פרטי המשתמש המחובר
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "email": "user@example.com",
+    "firstName": "ישראל",
+    "lastName": "ישראלי",
+    "role": "USER",
+    "createdAt": "2026-01-14T10:00:00Z",
+    "updatedAt": "2026-01-14T10:00:00Z",
+    "stats": {
+      "postsCount": 15,
+      "commentsCount": 42,
+      "likesReceived": 128
+    }
+  }
+}
+```
+
+**Errors:**
+- `401` - לא מחובר
+
+---
+
+### PUT `/api/auth/me`
+**הרשאות:** USER+  
+**תיאור:** עדכון פרטי המשתמש המחובר
+
+**Request Body:**
+```json
+{
+  "email": "newemail@example.com",  // optional
+  "firstName": "ישראל",              // optional
+  "lastName": "ישראלי"               // optional
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "email": "newemail@example.com",
+    "firstName": "ישראל",
+    "lastName": "ישראלי",
+    "role": "USER",
+    "updatedAt": "2026-01-14T11:00:00Z"
+  }
+}
+```
+
+**Errors:**
+- `400` - נתונים לא תקינים
+- `409` - אימייל כבר בשימוש
+
+---
+
+### PUT `/api/auth/password`
+**הרשאות:** USER+  
+**תיאור:** שינוי סיסמה
+
+**Request Body:**
+```json
+{
+  "oldPassword": "current-password",
+  "newPassword": "new-password-123"
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "message": "הסיסמה עודכנה בהצלחה"
+}
+```
+
+**Errors:**
+- `400` - נתונים לא תקינים
+- `401` - הסיסמה הישנה שגויה
+
+---
+
+### DELETE `/api/auth/me`
+**הרשאות:** USER+  
+**תיאור:** מחיקת חשבון (soft delete)
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "message": "החשבון נמחק בהצלחה"
+}
+```
+
+---
+
+# 👥 2. User Management
+
+## 2.1 רשימת משתמשים
+
+### GET `/api/users`
+**הרשאות:** ADMIN+  
+**תיאור:** קבלת רשימת משתמשים (עם pagination וחיפוש)
+
+**Query Parameters:**
+```
+page=1           // default: 1
+limit=20         // default: 20, max: 100
+search=text      // חיפוש בשם/אימייל
+role=USER|ADMIN|SUPER_ADMIN  // סינון לפי תפקיד
+sortBy=createdAt|email|postsCount  // default: createdAt
+order=asc|desc   // default: desc
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "users": [
+      {
+        "id": "uuid",
+        "email": "user@example.com",
+        "firstName": "ישראל",
+        "lastName": "ישראלי",
+        "role": "USER",
+        "createdAt": "2026-01-14T10:00:00Z",
+        "stats": {
+          "postsCount": 15,
+          "commentsCount": 42
+        }
+      }
+    ],
+    "pagination": {
+      "total": 150,
+      "page": 1,
+      "limit": 20,
+      "totalPages": 8
+    }
+  }
+}
+```
+
+**Errors:**
+- `403` - אין הרשאה
+
+---
+
+### GET `/api/users/:id`
+**הרשאות:** USER+ (עצמו), ADMIN+ (כולם)  
+**תיאור:** קבלת פרטי משתמש ספציפי
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "email": "user@example.com",
+    "firstName": "ישראל",
+    "lastName": "ישראלי",
+    "role": "USER",
+    "createdAt": "2026-01-14T10:00:00Z",
+    "stats": {
+      "postsCount": 15,
+      "commentsCount": 42,
+      "likesReceived": 128
+    }
+  }
+}
+```
+
+**Errors:**
+- `403` - אין הרשאה לצפות במשתמש זה
+- `404` - משתמש לא נמצא
+
+---
+
+### GET `/api/users/:id/posts`
+**הרשאות:** ציבורי  
+**תיאור:** קבלת כל הפוסטים של משתמש
+
+**Query Parameters:**
+```
+page=1
+limit=10
+sortBy=createdAt|likes
+order=desc
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "posts": [
+      {
+        "id": "uuid",
+        "title": "כותרת הפוסט",
+        "content": "תוכן הפוסט...",
+        "imageUrls": ["url1", "url2"],
+        "author": {
+          "id": "uuid",
+          "firstName": "ישראל",
+          "lastName": "ישראלי"
+        },
+        "category": {
+          "id": "uuid",
+          "name": "טכנולוגיה"
+        },
+        "likeCount": 42,
+        "commentCount": 15,
+        "createdAt": "2026-01-14T10:00:00Z"
+      }
+    ],
+    "pagination": {
+      "total": 15,
+      "page": 1,
+      "limit": 10,
+      "totalPages": 2
+    }
+  }
+}
+```
+
+**Errors:**
+- `404` - משתמש לא נמצא
+
+---
+
+### PUT `/api/users/:id/role`
+**הרשאות:** SUPER_ADMIN  
+**תיאור:** שינוי תפקיד משתמש
+
+**Request Body:**
+```json
+{
+  "role": "ADMIN"  // USER | ADMIN | SUPER_ADMIN
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "email": "user@example.com",
+    "role": "ADMIN",
+    "updatedAt": "2026-01-14T11:00:00Z"
+  }
+}
+```
+
+**Errors:**
+- `400` - תפקיד לא תקין
+- `403` - אין הרשאה (רק SUPER_ADMIN)
+- `404` - משתמש לא נמצא
+
+---
+
+### DELETE `/api/users/:id`
+**הרשאות:** SUPER_ADMIN  
+**תיאור:** מחיקת משתמש (hard delete)
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "message": "המשתמש נמחק בהצלחה"
+}
+```
+
+**Errors:**
+- `403` - אין הרשאה
+- `404` - משתמש לא נמצא
+
+---
+
+# 📁 3. Categories
+
+### GET `/api/categories`
+**הרשאות:** ציבורי  
+**תיאור:** קבלת כל הקטגוריות
+
+**Query Parameters:**
+```
+includePostCount=true  // כלול מספר פוסטים בכל קטגוריה
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uuid",
+      "name": "טכנולוגיה",
+      "slug": "technology",
+      "description": "תיאור הקטגוריה",
+      "postCount": 42,
+      "createdAt": "2026-01-14T10:00:00Z"
+    }
+  ]
+}
+```
+
+---
+
+### GET `/api/categories/:id`
+**הרשאות:** ציבורי  
+**תיאור:** פרטי קטגוריה ספציפית
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "name": "טכנולוגיה",
+    "slug": "technology",
+    "description": "תיאור הקטגוריה",
+    "postCount": 42,
+    "createdAt": "2026-01-14T10:00:00Z"
+  }
+}
+```
+
+**Errors:**
+- `404` - קטגוריה לא נמצאה
+
+---
+
+### GET `/api/categories/:id/posts`
+**הרשאות:** ציבורי  
+**תיאור:** כל הפוסטים בקטגוריה
+
+**Query Parameters:**
+```
+page=1
+limit=10
+sortBy=createdAt|likes
+order=desc
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "category": {
+      "id": "uuid",
+      "name": "טכנולוגיה"
+    },
+    "posts": [...],
+    "pagination": {
+      "total": 42,
+      "page": 1,
+      "limit": 10,
+      "totalPages": 5
+    }
+  }
+}
+```
+
+**Errors:**
+- `404` - קטגוריה לא נמצאה
+
+---
+
+### POST `/api/categories`
+**הרשאות:** ADMIN+  
+**תיאור:** יצירת קטגוריה חדשה
+
+**Request Body:**
+```json
+{
+  "name": "טכנולוגיה",           // required
+  "description": "תיאור..."      // optional
+}
+```
+
+**Response:** `201 Created`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "name": "טכנולוגיה",
+    "slug": "technology",
+    "description": "תיאור...",
+    "createdAt": "2026-01-14T10:00:00Z"
+  }
+}
+```
+
+**Errors:**
+- `400` - נתונים לא תקינים
+- `403` - אין הרשאה
+- `409` - קטגוריה עם שם זהה כבר קיימת
+
+---
+
+### PUT `/api/categories/:id`
+**הרשאות:** ADMIN+  
+**תיאור:** עדכון קטגוריה
+
+**Request Body:**
+```json
+{
+  "name": "שם חדש",             // optional
+  "description": "תיאור חדש"    // optional
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "name": "שם חדש",
+    "slug": "new-slug",
+    "description": "תיאור חדש",
+    "updatedAt": "2026-01-14T11:00:00Z"
+  }
+}
+```
+
+**Errors:**
+- `400` - נתונים לא תקינים
+- `403` - אין הרשאה
+- `404` - קטגוריה לא נמצאה
+- `409` - שם כבר בשימוש
+
+---
+
+### DELETE `/api/categories/:id`
+**הרשאות:** ADMIN+  
+**תיאור:** מחיקת קטגוריה
+
+**Query Parameters:**
+```
+force=false  // true = מחק גם עם פוסטים (SUPER_ADMIN בלבד)
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "message": "הקטגוריה נמחקה בהצלחה"
+}
+```
+
+**Errors:**
+- `403` - אין הרשאה
+- `404` - קטגוריה לא נמצאה
+- `409` - הקטגוריה מכילה פוסטים (force=false)
+
+---
+
+# 📝 4. Posts
+
+### GET `/api/posts`
+**הרשאות:** ציבורי  
+**תיאור:** קבלת רשימת פוסטים (עם filtering מתקדם)
+
+**Query Parameters:**
+```
+page=1                    // default: 1
+limit=10                  // default: 10, max: 100
+search=keyword            // חיפוש בכותרת/תוכן
+categoryId=uuid           // סינון לפי קטגוריה
+userId=uuid               // סינון לפי מחבר
+sortBy=createdAt|likes|comments  // default: createdAt
+order=asc|desc            // default: desc
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "posts": [
+      {
+        "id": "uuid",
+        "title": "כותרת הפוסט",
+        "content": "תוכן הפוסט... (300 תווים ראשונים)",
+        "imageUrls": ["url1", "url2"],
+        "author": {
+          "id": "uuid",
+          "firstName": "ישראל",
+          "lastName": "ישראלי"
+        },
+        "category": {
+          "id": "uuid",
+          "name": "טכנולוגיה"
+        },
+        "likeCount": 42,
+        "commentCount": 15,
+        "userLiked": false,  // אם המשתמש נתן לייק
+        "createdAt": "2026-01-14T10:00:00Z",
+        "updatedAt": "2026-01-14T10:00:00Z"
+      }
+    ],
+    "pagination": {
+      "total": 150,
+      "page": 1,
+      "limit": 10,
+      "totalPages": 15
+    }
+  }
+}
+```
+
+---
+
+### GET `/api/posts/:id`
+**הרשאות:** ציבורי  
+**תיאור:** קבלת פוסט מלא (כולל תגובות)
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "title": "כותרת הפוסט",
+    "content": "תוכן מלא של הפוסט...",
+    "imageUrls": ["url1", "url2"],
+    "author": {
+      "id": "uuid",
+      "email": "user@example.com",
+      "firstName": "ישראל",
+      "lastName": "ישראלי"
+    },
+    "category": {
+      "id": "uuid",
+      "name": "טכנולוגיה"
+    },
+    "likeCount": 42,
+    "commentCount": 15,
+    "userLiked": false,
+    "comments": [
+      {
+        "id": "uuid",
+        "content": "תגובה מעולה!",
+        "author": {
+          "id": "uuid",
+          "firstName": "דני",
+          "lastName": "כהן"
+        },
+        "createdAt": "2026-01-14T11:00:00Z"
+      }
+    ],
+    "createdAt": "2026-01-14T10:00:00Z",
+    "updatedAt": "2026-01-14T10:00:00Z"
+  }
+}
+```
+
+**Errors:**
+- `404` - פוסט לא נמצא
+
+---
+
+### POST `/api/posts`
+**הרשאות:** USER+  
+**תיאור:** יצירת פוסט חדש
+
+**Request Body:**
+```json
+{
+  "title": "כותרת הפוסט",        // required, min 3 chars
+  "content": "תוכן הפוסט...",    // required, min 10 chars
+  "imageUrls": ["url1", "url2"], // optional, array of strings
+  "categoryId": "uuid"           // optional
+}
+```
+
+**Response:** `201 Created`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "title": "כותרת הפוסט",
+    "content": "תוכן הפוסט...",
+    "imageUrls": ["url1", "url2"],
+    "author": {
+      "id": "uuid",
+      "firstName": "ישראל",
+      "lastName": "ישראלי"
+    },
+    "category": {
+      "id": "uuid",
+      "name": "טכנולוגיה"
+    },
+    "likeCount": 0,
+    "commentCount": 0,
+    "createdAt": "2026-01-14T10:00:00Z"
+  }
+}
+```
+
+**Errors:**
+- `400` - נתונים לא תקינים
+- `401` - לא מחובר
+- `404` - קטגוריה לא נמצאה
+
+---
+
+### PUT `/api/posts/:id`
+**הרשאות:** בעלים או ADMIN+  
+**תיאור:** עדכון פוסט
+
+**Request Body:**
+```json
+{
+  "title": "כותרת חדשה",         // optional
+  "content": "תוכן חדש...",       // optional
+  "imageUrls": ["url1"],          // optional
+  "categoryId": "uuid"            // optional
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "title": "כותרת חדשה",
+    "content": "תוכן חדש...",
+    "imageUrls": ["url1"],
+    "category": {
+      "id": "uuid",
+      "name": "טכנולוגיה"
+    },
+    "updatedAt": "2026-01-14T11:00:00Z"
+  }
+}
+```
+
+**Errors:**
+- `400` - נתונים לא תקינים
+- `403` - אין הרשאה (לא בעלים/אדמין)
+- `404` - פוסט לא נמצא
+
+---
+
+### DELETE `/api/posts/:id`
+**הרשאות:** בעלים או ADMIN+  
+**תיאור:** מחיקת פוסט
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "message": "הפוסט נמחק בהצלחה"
+}
+```
+
+**Errors:**
+- `403` - אין הרשאה
+- `404` - פוסט לא נמצא
+
+---
+
+# 💬 5. Comments
+
+### GET `/api/posts/:postId/comments`
+**הרשאות:** ציבורי  
+**תיאור:** קבלת כל התגובות לפוסט
+
+**Query Parameters:**
+```
+page=1
+limit=20
+sortBy=createdAt
+order=desc
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "comments": [
+      {
+        "id": "uuid",
+        "content": "תגובה מעולה!",
+        "author": {
+          "id": "uuid",
+          "firstName": "דני",
+          "lastName": "כהן"
+        },
+        "createdAt": "2026-01-14T11:00:00Z",
+        "updatedAt": "2026-01-14T11:00:00Z"
+      }
+    ],
+    "pagination": {
+      "total": 15,
+      "page": 1,
+      "limit": 20,
+      "totalPages": 1
+    }
+  }
+}
+```
+
+**Errors:**
+- `404` - פוסט לא נמצא
+
+---
+
+### POST `/api/posts/:postId/comments`
+**הרשאות:** USER+  
+**תיאור:** הוספת תגובה לפוסט
+
+**Request Body:**
+```json
+{
+  "content": "תגובה מעולה!"  // required, min 1 char
+}
+```
+
+**Response:** `201 Created`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "content": "תגובה מעולה!",
+    "author": {
+      "id": "uuid",
+      "firstName": "ישראל",
+      "lastName": "ישראלי"
+    },
+    "postId": "uuid",
+    "createdAt": "2026-01-14T11:00:00Z"
+  }
+}
+```
+
+**Errors:**
+- `400` - תוכן לא תקין
+- `401` - לא מחובר
+- `404` - פוסט לא נמצא
+
+---
+
+### PUT `/api/posts/:postId/comments/:id`
+**הרשאות:** בעלים או ADMIN+  
+**תיאור:** עדכון תגובה
+
+**Request Body:**
+```json
+{
+  "content": "תגובה מעודכנת"
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "content": "תגובה מעודכנת",
+    "updatedAt": "2026-01-14T12:00:00Z"
+  }
+}
+```
+
+**Errors:**
+- `400` - תוכן לא תקין
+- `403` - אין הרשאה
+- `404` - תגובה לא נמצאה
+
+---
+
+### DELETE `/api/posts/:postId/comments/:id`
+**הרשאות:** בעלים או ADMIN+  
+**תיאור:** מחיקת תגובה
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "message": "התגובה נמחקה בהצלחה"
+}
+```
+
+**Errors:**
+- `403` - אין הרשאה
+- `404` - תגובה לא נמצאה
+
+---
+
+# ❤️ 6. Likes
+
+### GET `/api/posts/:postId/likes`
+**הרשאות:** ציבורי  
+**תיאור:** קבלת מידע על לייקים של פוסט
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "count": 42,
+    "userLiked": false  // האם המשתמש המחובר נתן לייק
+  }
+}
+```
+
+**Errors:**
+- `404` - פוסט לא נמצא
+
+---
+
+### POST `/api/posts/:postId/likes`
+**הרשאות:** USER+  
+**תיאור:** הוספת לייק לפוסט
+
+**Response:** `201 Created`
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "postId": "uuid",
+    "userId": "uuid",
+    "createdAt": "2026-01-14T11:00:00Z",
+    "unlikedAt": null
+  },
+  "message": "לייק נוסף בהצלחה"
+}
+```
+
+**Errors:**
+- `401` - לא מחובר
+- `404` - פוסט לא נמצא
+- `409` - המשתמש כבר נתן לייק
+
+---
+
+### DELETE `/api/posts/:postId/likes`
+**הרשאות:** USER+  
+**תיאור:** הסרת לייק מפוסט
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "message": "הלייק הוסר בהצלחה"
+}
+```
+
+**Errors:**
+- `401` - לא מחובר
+- `404` - פוסט או לייק לא נמצא
+
+---
+
+# 📊 7. Statistics & Analytics
+
+### GET `/api/stats`
+**הרשאות:** ADMIN+  
+**תיאור:** סטטיסטיקות כלליות של המערכת
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "users": {
+      "total": 1500,
+      "newThisMonth": 120,
+      "byRole": {
+        "USER": 1450,
+        "ADMIN": 48,
+        "SUPER_ADMIN": 2
+      }
+    },
+    "posts": {
+      "total": 3200,
+      "publishedThisMonth": 245
+    },
+    "comments": {
+      "total": 15600,
+      "thisMonth": 1820
+    },
+    "categories": {
+      "total": 12
+    },
+    "likes": {
+      "total": 42500,
+      "thisMonth": 3800
+    }
+  }
+}
+```
+
+**Errors:**
+- `403` - אין הרשאה
+
+---
+
+### GET `/api/stats/posts/top`
+**הרשאות:** ציבורי  
+**תיאור:** הפוסטים הכי פופולריים
+
+**Query Parameters:**
+```
+limit=10          // default: 10, max: 50
+period=week|month|year|all  // default: all
+```
+
+**Response:** `200 OK`
+```json

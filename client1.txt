@@ -1,0 +1,496 @@
+// test-api-complete-full.js
+// בדיקות מקיפות לכל ה-API: Auth, Users, Admins, Categories, Posts, Comments, Likes
+// ✅ Updated for nested routes: /posts/:postId/comments & /posts/:postId/likes
+
+const BASE_URL = 'http://localhost:3005/api';
+
+// ==========================================
+// עיצוב ולוגים
+// ==========================================
+const colors = {
+  reset: '\x1b[0m',
+  bright: '\x1b[1m',
+  green: '\x1b[32m',
+  red: '\x1b[31m',
+  yellow: '\x1b[33m',
+  blue: '\x1b[34m',
+  cyan: '\x1b[36m',
+  magenta: '\x1b[35m',
+  gray: '\x1b[90m',
+};
+
+const log = (title, status, data, timeMs) => {
+  const color = status >= 200 && status < 300 ? colors.green : colors.red;
+  const statusIcon = status >= 200 && status < 300 ? '✅' : '❌';
+  console.log(`\n${color}${statusIcon} ${title} (${status}) - ${timeMs}ms${colors.reset}`);
+  console.log(`${colors.gray}${JSON.stringify(data, null, 2)}${colors.reset}`);
+};
+
+const section = (title) => {
+  console.log(`\n${colors.cyan}${'='.repeat(80)}`);
+  console.log(`  ${title}`);
+  console.log(`${'='.repeat(80)}${colors.reset}`);
+};
+
+const subsection = (title) => {
+  console.log(`\n${colors.blue}━━━ ${title} ━━━${colors.reset}`);
+};
+
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// ==========================================
+// מעקב אחר תוצאות
+// ==========================================
+const testResults = {
+  total: 0,
+  passed: 0,
+  failed: 0,
+  tests: []
+};
+
+const recordTest = (name, passed, status, message = '') => {
+  testResults.total++;
+  if (passed) testResults.passed++;
+  else testResults.failed++;
+  testResults.tests.push({ name, passed, status, message });
+};
+
+// ==========================================
+// פונקציית בדיקה ראשית
+// ==========================================
+async function runComprehensiveTests() {
+  const timestamp = Date.now();
+  
+  const users = {
+    regular: {
+      email: `regular-${timestamp}@test.com`,
+      password: 'Password123!',
+      firstName: 'משה',
+      lastName: 'כהן',
+      token: '',
+      refreshToken: '',
+      id: ''
+    },
+    regular2: {
+      email: `regular2-${timestamp}@test.com`,
+      password: 'Password456!',
+      token: '',
+      id: ''
+    },
+    admin: {
+      email: `admin-${timestamp}@test.com`,
+      password: 'AdminPass789!',
+      token: '',
+      id: ''
+    },
+    superAdmin: {
+      email: 'superadmin@example.com',
+      password: 'superadmin123',
+      token: '',
+      id: ''
+    }
+  };
+
+  const resources = {
+    categoryId: '',
+    postId: '',
+    commentId: '',
+  };
+
+  try {
+    console.log(`${colors.magenta}${colors.bright}
+╔═══════════════════════════════════════════════════════════════════════════╗
+║               🚀 בדיקות מקיפות לכל ה-API (מלא!) 🚀                   ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+${colors.reset}`);
+
+    console.log(`${colors.gray}🕐 זמן התחלה: ${new Date().toLocaleString('he-IL')}${colors.reset}`);
+    console.log(`${colors.gray}🌐 כתובת שרת: ${BASE_URL}${colors.reset}\n`);
+
+    // ==========================================
+    // חלק 1: Health & Authentication
+    // ==========================================
+    section('📝 חלק 1: Health & Authentication');
+
+    subsection('1.1 Health Check');
+    let start = Date.now();
+    let res = await fetch('http://localhost:3005/health');
+    let data = await res.json();
+    log('Health Check', res.status, data, Date.now() - start);
+    recordTest('Health Check', res.status === 200, res.status);
+    await delay(200);
+
+    subsection('1.2 רישום משתמש רגיל 1');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(users.regular),
+    });
+    data = await res.json();
+    log('Register Regular 1', res.status, data, Date.now() - start);
+    if (data.success) {
+      users.regular.token = data.data.token;
+      users.regular.refreshToken = data.data.refreshToken;
+      users.regular.id = data.data.user.id;
+      recordTest('Register Regular 1', true, res.status);
+    }
+    await delay(300);
+
+    subsection('1.3 רישום משתמש רגיל 2');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: users.regular2.email,
+        password: users.regular2.password,
+      }),
+    });
+    data = await res.json();
+    log('Register Regular 2', res.status, data, Date.now() - start);
+    if (data.success) {
+      users.regular2.token = data.data.token;
+      users.regular2.id = data.data.user.id;
+      recordTest('Register Regular 2', true, res.status);
+    }
+    await delay(300);
+
+    subsection('1.4 התחברות כ-Super Admin');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: users.superAdmin.email,
+        password: users.superAdmin.password,
+      }),
+    });
+    data = await res.json();
+    log('Login Super Admin', res.status, data, Date.now() - start);
+    if (data.success) {
+      users.superAdmin.token = data.data.token;
+      users.superAdmin.id = data.data.user.id;
+      recordTest('Login Super Admin', true, res.status);
+    } else {
+      console.log(`${colors.yellow}⚠️  Super Admin לא קיים? הרץ npm run create-super-admin${colors.reset}`);
+    }
+    await delay(300);
+
+    subsection('1.5 מתן הרשאות ADMIN למשתמש רגיל 1');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/admin/grant`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.superAdmin.token}`
+      },
+      body: JSON.stringify({
+        userId: users.regular.id,
+        adminLevel: 'ADMIN',
+        notes: 'Test grant'
+      }),
+    });
+    data = await res.json();
+    log('Grant ADMIN to Regular 1', res.status, data, Date.now() - start);
+    recordTest('Grant ADMIN', res.status === 200, res.status);
+
+    res = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: users.regular.email,
+        password: users.regular.password,
+      }),
+    });
+    data = await res.json();
+    if (data.success) users.regular.token = data.data.token;
+    await delay(300);
+
+    // ==========================================
+    // חלק 2: Categories
+    // ==========================================
+    section('📂 חלק 2: Categories');
+
+    subsection('2.1 יצירת קטגוריה (Admin only)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/categories`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.regular.token}`
+      },
+      body: JSON.stringify({
+        name: `טכנולוגיה-${Date.now()}`,
+        description: 'פוסטים על טכנולוגיה'
+      }),
+    });
+    data = await res.json();
+    log('Create Category', res.status, data, Date.now() - start);
+    if (data.success) {
+      resources.categoryId = data.data.id;
+      recordTest('Create Category', true, res.status);
+    }
+    await delay(300);
+
+    subsection('2.2 קבלת כל הקטגוריות');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/categories`);
+    data = await res.json();
+    log('Get All Categories', res.status, data, Date.now() - start);
+    recordTest('Get Categories', res.status === 200, res.status);
+    await delay(300);
+
+    subsection('2.3 עדכון קטגוריה');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/categories/${resources.categoryId}`, {
+      method: 'PUT',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.regular.token}`
+      },
+      body: JSON.stringify({
+        description: 'עדכון תיאור'
+      }),
+    });
+    data = await res.json();
+    log('Update Category', res.status, data, Date.now() - start);
+    recordTest('Update Category', res.status === 200, res.status);
+    await delay(300);
+
+    // ==========================================
+    // חלק 3: Posts
+    // ==========================================
+    section('📝 חלק 3: Posts');
+
+    subsection('3.1 יצירת פוסט חדש');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/posts`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.regular2.token}`
+      },
+      body: JSON.stringify({
+        title: 'פוסט בדיקה',
+        content: 'זהו תוכן הפוסט לבדיקה מקיפה.',
+        imageUrls: ['https://example.com/image.jpg'],
+        categoryId: resources.categoryId
+      }),
+    });
+    data = await res.json();
+    log('Create Post', res.status, data, Date.now() - start);
+    if (data.success) {
+      resources.postId = data.data.id;
+      recordTest('Create Post', true, res.status);
+    }
+    await delay(300);
+
+    subsection('3.2 קבלת כל הפוסטים');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/posts`);
+    data = await res.json();
+    log('Get All Posts', res.status, data, Date.now() - start);
+    recordTest('Get Posts List', res.status === 200, res.status);
+    await delay(300);
+
+    subsection('3.3 קבלת פוסט בודד (עם תגובות)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/posts/${resources.postId}`);
+    data = await res.json();
+    log('Get Post By ID', res.status, data, Date.now() - start);
+    recordTest('Get Single Post', res.status === 200, res.status);
+    await delay(300);
+
+    subsection('3.4 עדכון פוסט');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/posts/${resources.postId}`, {
+      method: 'PUT',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.regular2.token}`
+      },
+      body: JSON.stringify({
+        title: 'כותרת מעודכנת'
+      }),
+    });
+    data = await res.json();
+    log('Update Post', res.status, data, Date.now() - start);
+    recordTest('Update Post', res.status === 200, res.status);
+    await delay(300);
+
+    // ==========================================
+    // חלק 4: Comments (✅ UPDATED ROUTES)
+    // ==========================================
+    section('💬 חלק 4: Comments');
+
+    subsection('4.1 יצירת תגובה');
+    start = Date.now();
+    // ✅ Changed: /comments/:postId → /posts/:postId/comments
+    res = await fetch(`${BASE_URL}/posts/${resources.postId}/comments`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.regular.token}`
+      },
+      body: JSON.stringify({
+        content: 'תגובה נהדרת!'
+      }),
+    });
+    data = await res.json();
+    log('Create Comment', res.status, data, Date.now() - start);
+    if (data.success) {
+      resources.commentId = data.data.id;
+      recordTest('Create Comment', true, res.status);
+    }
+    await delay(300);
+
+    subsection('4.2 קבלת תגובות לפוסט');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/posts/${resources.postId}/comments`);
+    data = await res.json();
+    log('Get Post Comments', res.status, data, Date.now() - start);
+    recordTest('Get Comments', res.status === 200, res.status);
+    await delay(300);
+
+    subsection('4.3 עדכון תגובה');
+    start = Date.now();
+    // ✅ Changed: /comments/:postId/:id → /posts/:postId/comments/:id
+    res = await fetch(`${BASE_URL}/posts/${resources.postId}/comments/${resources.commentId}`, {
+      method: 'PUT',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.regular.token}`
+      },
+      body: JSON.stringify({
+        content: 'תגובה מעודכנת'
+      }),
+    });
+    data = await res.json();
+    log('Update Comment', res.status, data, Date.now() - start);
+    recordTest('Update Comment', res.status === 200, res.status);
+    await delay(300);
+
+    subsection('4.4 מחיקת תגובה');
+    start = Date.now();
+    // ✅ Changed: /comments/:postId/:id → /posts/:postId/comments/:id
+    res = await fetch(`${BASE_URL}/posts/${resources.postId}/comments/${resources.commentId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${users.regular.token}` },
+    });
+    data = await res.json();
+    log('Delete Comment', res.status, data, Date.now() - start);
+    recordTest('Delete Comment', res.status === 200, res.status);
+    await delay(300);
+
+    // ==========================================
+    // חלק 5: Likes (✅ UPDATED ROUTES)
+    // ==========================================
+    section('❤️ חלק 5: Likes');
+
+    subsection('5.1 לייק לפוסט');
+    start = Date.now();
+    // ✅ Changed: /likes/:postId → /posts/:postId/likes
+    res = await fetch(`${BASE_URL}/posts/${resources.postId}/likes`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${users.regular.token}` },
+    });
+    data = await res.json();
+    log('Like Post', res.status, data, Date.now() - start);
+    recordTest('Like Post', res.status === 201, res.status);
+    await delay(300);
+
+    subsection('5.2 קבלת סטטוס לייקים');
+    start = Date.now();
+    // ✅ Changed: /likes/:postId → /posts/:postId/likes
+    res = await fetch(`${BASE_URL}/posts/${resources.postId}/likes`, {
+      headers: { Authorization: `Bearer ${users.regular.token}` },
+    });
+    data = await res.json();
+    log('Get Like Status', res.status, data, Date.now() - start);
+    recordTest('Get Like Status', res.status === 200 && data.data.userLiked, res.status);
+    await delay(300);
+
+    subsection('5.3 הסרת לייק');
+    start = Date.now();
+    // ✅ Changed: /likes/:postId → /posts/:postId/likes
+    res = await fetch(`${BASE_URL}/posts/${resources.postId}/likes`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${users.regular.token}` },
+    });
+    data = await res.json();
+    log('Unlike Post', res.status, data, Date.now() - start);
+    recordTest('Unlike Post', res.status === 200, res.status);
+    await delay(300);
+
+    // ==========================================
+    // חלק 6: מחיקות
+    // ==========================================
+    section('🗑️ חלק 6: מחיקות');
+
+    subsection('6.1 מחיקת פוסט');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/posts/${resources.postId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${users.regular2.token}` },
+    });
+    data = await res.json();
+    log('Delete Post', res.status, data, Date.now() - start);
+    recordTest('Delete Post', res.status === 200, res.status);
+    await delay(300);
+
+    subsection('6.2 מחיקת קטגוריה');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/categories/${resources.categoryId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${users.regular.token}` },
+    });
+    data = await res.json();
+    log('Delete Category', res.status, data, Date.now() - start);
+    recordTest('Delete Category', res.status === 200, res.status);
+    await delay(500);
+
+    // ==========================================
+    // סיכום
+    // ==========================================
+    printSummary();
+
+  } catch (err) {
+    console.error(`${colors.red}שגיאה קריטית: ${err.message}${colors.reset}`);
+    console.error(err.stack);
+    process.exit(1);
+  }
+}
+
+// ==========================================
+// פונקציית סיכום
+// ==========================================
+function printSummary() {
+  console.log(`\n${colors.magenta}${colors.bright}
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                       ✅ סיום הבדיקות! ✅                               ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+${colors.reset}`);
+
+  const passRate = ((testResults.passed / testResults.total) * 100).toFixed(1);
+  const passColor = passRate >= 95 ? colors.green : passRate >= 80 ? colors.yellow : colors.red;
+
+  console.log(`${colors.cyan}📊 סיכום:${colors.reset}`);
+  console.log(`   סה"כ: ${testResults.total}`);
+  console.log(`   עברו: ${colors.green}${testResults.passed}${colors.reset}`);
+  console.log(`   נכשלו: ${colors.red}${testResults.failed}${colors.reset}`);
+  console.log(`   אחוז הצלחה: ${passColor}${passRate}%${colors.reset}\n`);
+
+  if (testResults.failed > 0) {
+    console.log(`${colors.red}בדיקות שנכשלו:${colors.reset}`);
+    testResults.tests.filter(t => !t.passed).forEach(t => {
+      console.log(`   ❌ ${t.name} (${t.status})`);
+    });
+  } else {
+    console.log(`${colors.green}${colors.bright}🎉 כל הבדיקות עברו בהצלחה!${colors.reset}`);
+  }
+
+  console.log(`\n${colors.gray}🕐 זמן סיום: ${new Date().toLocaleString('he-IL')}${colors.reset}`);
+}
+
+runComprehensiveTests();

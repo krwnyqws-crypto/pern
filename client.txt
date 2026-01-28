@@ -1,0 +1,877 @@
+// test-api-complete.js
+// בדיקות מקיפות לכל ה-API כולל ניהול אדמינים
+
+const BASE_URL = 'http://localhost:3005/api';
+
+// ==========================================
+// עיצוב ולוגים
+// ==========================================
+const colors = {
+  reset: '\x1b[0m',
+  bright: '\x1b[1m',
+  green: '\x1b[32m',
+  red: '\x1b[31m',
+  yellow: '\x1b[33m',
+  blue: '\x1b[34m',
+  cyan: '\x1b[36m',
+  magenta: '\x1b[35m',
+  gray: '\x1b[90m',
+};
+
+const log = (title, status, data, timeMs) => {
+  const color = status >= 200 && status < 300 ? colors.green : colors.red;
+  const statusIcon = status >= 200 && status < 300 ? '✅' : '❌';
+  console.log(`\n${color}${statusIcon} ${title} (${status}) - ${timeMs}ms${colors.reset}`);
+  console.log(`${colors.gray}${JSON.stringify(data, null, 2)}${colors.reset}`);
+};
+
+const section = (title) => {
+  console.log(`\n${colors.cyan}${'='.repeat(70)}`);
+  console.log(`  ${title}`);
+  console.log(`${'='.repeat(70)}${colors.reset}`);
+};
+
+const subsection = (title) => {
+  console.log(`\n${colors.blue}━━━ ${title} ━━━${colors.reset}`);
+};
+
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// ==========================================
+// מעקב אחר תוצאות
+// ==========================================
+const testResults = {
+  total: 0,
+  passed: 0,
+  failed: 0,
+  tests: []
+};
+
+const recordTest = (name, passed, status, message = '') => {
+  testResults.total++;
+  if (passed) {
+    testResults.passed++;
+  } else {
+    testResults.failed++;
+  }
+  testResults.tests.push({ name, passed, status, message });
+};
+
+// ==========================================
+// פונקציית בדיקה ראשית
+// ==========================================
+async function runComprehensiveTests() {
+  const timestamp = Date.now();
+  
+  // נתונים לבדיקה
+  const users = {
+    regular: {
+      email: `user-${timestamp}@test.com`,
+      password: 'Password123!',
+      firstName: 'משה',
+      lastName: 'כהן',
+      token: '',
+      refreshToken: '',
+      id: ''
+    },
+    regular2: {
+      email: `user2-${timestamp}@test.com`,
+      password: 'Password456!',
+      firstName: 'דוד',
+      lastName: 'לevi',
+      token: '',
+      id: ''
+    },
+    superAdmin: {
+      email: 'admin@example.com',
+      password: 'admin123',
+      token: '',
+      id: ''
+    }
+  };
+
+  try {
+    console.log(`${colors.magenta}${colors.bright}
+╔════════════════════════════════════════════════════════════════════╗
+║          🚀 בדיקות מקיפות למערכת הבלוג + אדמינים 🚀               ║
+╚════════════════════════════════════════════════════════════════════╝
+${colors.reset}`);
+
+    console.log(`${colors.gray}🕐 זמן התחלה: ${new Date().toLocaleString('he-IL')}${colors.reset}`);
+    console.log(`${colors.gray}🌐 כתובת שרת: ${BASE_URL}${colors.reset}\n`);
+
+    // ==========================================
+    // חלק 1: רישום והתחברות (Authentication)
+    // ==========================================
+    section('📝 חלק 1: רישום והתחברות (Authentication)');
+
+    // 1.1 בדיקת health
+    subsection('1.1 בדיקת health');
+    let start = Date.now();
+    let res = await fetch('http://localhost:3005/health');
+    let data = await res.json();
+    log('Health Check', res.status, data, Date.now() - start);
+    recordTest('Health Check', res.status === 200, res.status);
+    await delay(200);
+
+    // 1.2 רישום משתמש רגיל ראשון
+    subsection('1.2 רישום משתמש רגיל ראשון');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: users.regular.email,
+        password: users.regular.password,
+        firstName: users.regular.firstName,
+        lastName: users.regular.lastName
+      }),
+    });
+    data = await res.json();
+    log('Register User 1', res.status, data, Date.now() - start);
+    
+    if (data.success && data.data) {
+      users.regular.token = data.data.token;
+      users.regular.refreshToken = data.data.refreshToken;
+      users.regular.id = data.data.user.id;
+      recordTest('Register User 1', true, res.status);
+    } else {
+      recordTest('Register User 1', false, res.status, 'No token received');
+    }
+    await delay(300);
+
+    // 1.3 רישום משתמש רגיל שני
+    subsection('1.3 רישום משתמש רגיל שני');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: users.regular2.email,
+        password: users.regular2.password,
+        firstName: users.regular2.firstName,
+        lastName: users.regular2.lastName
+      }),
+    });
+    data = await res.json();
+    log('Register User 2', res.status, data, Date.now() - start);
+    
+    if (data.success && data.data) {
+      users.regular2.token = data.data.token;
+      users.regular2.id = data.data.user.id;
+      recordTest('Register User 2', true, res.status);
+    } else {
+      recordTest('Register User 2', false, res.status);
+    }
+    await delay(300);
+
+    // 1.4 ניסיון רישום כפול (צריך להיכשל)
+    subsection('1.4 ניסיון רישום כפול (צריך להיכשל - 409)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: users.regular.email,
+        password: users.regular.password
+      }),
+    });
+    data = await res.json();
+    log('Duplicate Register', res.status, data, Date.now() - start);
+    recordTest('Duplicate Register Should Fail', res.status === 409, res.status);
+    await delay(300);
+
+    // 1.5 התחברות עם סיסמה שגויה (צריך להיכשל)
+    subsection('1.5 התחברות עם סיסמה שגויה (צריך להיכשל - 401)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: users.regular.email,
+        password: 'WrongPassword!'
+      }),
+    });
+    data = await res.json();
+    log('Login Wrong Password', res.status, data, Date.now() - start);
+    recordTest('Login Wrong Password Should Fail', res.status === 401, res.status);
+    await delay(300);
+
+    // 1.6 התחברות תקינה
+    subsection('1.6 התחברות תקינה');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: users.regular.email,
+        password: users.regular.password
+      }),
+    });
+    data = await res.json();
+    log('Login Success', res.status, data, Date.now() - start);
+    recordTest('Login Success', res.status === 200, res.status);
+    await delay(300);
+
+    // 1.7 רענון טוקן
+    subsection('1.7 רענון טוקן');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: users.regular.refreshToken }),
+    });
+    data = await res.json();
+    log('Refresh Token', res.status, data, Date.now() - start);
+    
+    if (data.success && data.data) {
+      users.regular.token = data.data.token;
+      users.regular.refreshToken = data.data.refreshToken;
+      recordTest('Refresh Token', true, res.status);
+    } else {
+      recordTest('Refresh Token', false, res.status);
+    }
+    await delay(300);
+
+    // 1.8 רענון עם טוקן לא תקין (צריך להיכשל)
+    subsection('1.8 רענון עם טוקן לא תקין (צריך להיכשל - 401)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: 'invalid-token-12345' }),
+    });
+    data = await res.json();
+    log('Refresh Invalid Token', res.status, data, Date.now() - start);
+    recordTest('Refresh Invalid Token Should Fail', res.status === 401, res.status);
+    await delay(500);
+
+    // ==========================================
+    // חלק 2: ניהול פרופיל משתמש
+    // ==========================================
+    section('👤 חלק 2: ניהול פרופיל משתמש (Profile Management)');
+
+    // 2.1 קבלת פרטי המשתמש המחובר
+    subsection('2.1 קבלת פרטי המשתמש המחובר (GET /auth/me)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/me`, {
+      headers: { Authorization: `Bearer ${users.regular.token}` },
+    });
+    data = await res.json();
+    log('Get Me', res.status, data, Date.now() - start);
+    recordTest('Get Me', res.status === 200, res.status);
+    await delay(300);
+
+    // 2.2 עדכון פרופיל
+    subsection('2.2 עדכון פרטי פרופיל');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/me`, {
+      method: 'PUT',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.regular.token}` 
+      },
+      body: JSON.stringify({
+        firstName: 'משה המעודכן',
+        lastName: 'כהן החדש'
+      }),
+    });
+    data = await res.json();
+    log('Update Profile', res.status, data, Date.now() - start);
+    recordTest('Update Profile', res.status === 200, res.status);
+    await delay(300);
+
+    // 2.3 עדכון פרופיל עם נתונים לא תקינים (צריך להיכשל)
+    subsection('2.3 עדכון פרופיל עם שם ארוך מדי (צריך להיכשל - 400)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/me`, {
+      method: 'PUT',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.regular.token}` 
+      },
+      body: JSON.stringify({
+        firstName: 'א'.repeat(100)
+      }),
+    });
+    data = await res.json();
+    log('Update Profile Invalid', res.status, data, Date.now() - start);
+    recordTest('Update Profile Invalid Should Fail', res.status === 400, res.status);
+    await delay(300);
+
+    // 2.4 שינוי סיסמה
+    subsection('2.4 שינוי סיסמה');
+    const newPassword = 'NewPassword789!';
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/password`, {
+      method: 'PUT',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.regular.token}` 
+      },
+      body: JSON.stringify({
+        oldPassword: users.regular.password,
+        newPassword: newPassword
+      }),
+    });
+    data = await res.json();
+    log('Change Password', res.status, data, Date.now() - start);
+    recordTest('Change Password', res.status === 200, res.status);
+    
+    if (res.status === 200) {
+      users.regular.password = newPassword;
+    }
+    await delay(300);
+
+    // 2.5 שינוי סיסמה עם סיסמה ישנה שגויה (צריך להיכשל)
+    subsection('2.5 שינוי סיסמה עם סיסמה ישנה שגויה (צריך להיכשל - 401)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/password`, {
+      method: 'PUT',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.regular.token}` 
+      },
+      body: JSON.stringify({
+        oldPassword: 'WrongOldPassword!',
+        newPassword: 'NewPassword999!'
+      }),
+    });
+    data = await res.json();
+    log('Change Password Wrong Old', res.status, data, Date.now() - start);
+    recordTest('Change Password Wrong Old Should Fail', res.status === 401, res.status);
+    await delay(500);
+
+    // ==========================================
+    // חלק 3: גישה לנתוני משתמשים
+    // ==========================================
+    section('👥 חלק 3: גישה לנתוני משתמשים (User Access)');
+
+    // 3.1 קבלת פרטי משתמש לפי ID
+    subsection('3.1 קבלת פרטי משתמש לפי ID');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/users/${users.regular.id}`, {
+      headers: { Authorization: `Bearer ${users.regular.token}` },
+    });
+    data = await res.json();
+    log('Get User By ID', res.status, data, Date.now() - start);
+    recordTest('Get User By ID', res.status === 200, res.status);
+    await delay(300);
+
+    // 3.2 קבלת רשימת פוסטים של משתמש
+    subsection('3.2 קבלת רשימת פוסטים של משתמש');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/users/${users.regular.id}/posts?limit=10&page=1`, {
+      headers: { Authorization: `Bearer ${users.regular.token}` },
+    });
+    data = await res.json();
+    log('Get User Posts', res.status, data, Date.now() - start);
+    recordTest('Get User Posts', res.status === 200, res.status);
+    await delay(500);
+
+    // ==========================================
+    // חלק 4: בדיקות הרשאות (Authorization)
+    // ==========================================
+    section('🔒 חלק 4: בדיקות הרשאות ואבטחה (Authorization)');
+
+    // 4.1 ניסיון גישה לרשימת משתמשים (Admin Only)
+    subsection('4.1 גישה למסלול Admin ללא הרשאה (צריך להיכשל - 403)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/users`, {
+      headers: { Authorization: `Bearer ${users.regular.token}` },
+    });
+    data = await res.json();
+    log('Access Admin Route as USER', res.status, data, Date.now() - start);
+    recordTest('Access Admin Route Should Fail', res.status === 403, res.status);
+    await delay(300);
+
+    // 4.2 גישה ללא טוקן
+    subsection('4.2 גישה ללא טוקן (צריך להיכשל - 401)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/me`);
+    data = await res.json();
+    log('Access Without Token', res.status, data, Date.now() - start);
+    recordTest('Access Without Token Should Fail', res.status === 401, res.status);
+    await delay(300);
+
+    // 4.3 גישה עם טוקן לא תקין
+    subsection('4.3 גישה עם טוקן לא תקין (צריך להיכשל - 401)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/me`, {
+      headers: { Authorization: 'Bearer invalid-token-xyz' },
+    });
+    data = await res.json();
+    log('Access With Invalid Token', res.status, data, Date.now() - start);
+    recordTest('Access Invalid Token Should Fail', res.status === 401, res.status);
+    await delay(500);
+
+    // ==========================================
+    // חלק 5: התחברות כ-Super Admin
+    // ==========================================
+    section('👑 חלק 5: התחברות כ-Super Admin');
+
+    // 5.1 התחברות כ-Super Admin
+    subsection('5.1 התחברות כ-SUPER_ADMIN');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: users.superAdmin.email,
+        password: users.superAdmin.password
+      }),
+    });
+    data = await res.json();
+    log('Super Admin Login', res.status, data, Date.now() - start);
+    
+    if (data.success && data.data) {
+      users.superAdmin.token = data.data.token;
+      users.superAdmin.id = data.data.user.id;
+      recordTest('Super Admin Login', true, res.status);
+      console.log(`${colors.green}✅ Super Admin ID: ${users.superAdmin.id}${colors.reset}`);
+      console.log(`${colors.green}✅ Admin Level: ${data.data.user.adminLevel || 'N/A'}${colors.reset}`);
+    } else {
+      recordTest('Super Admin Login', false, res.status, 'Failed to login as admin');
+      console.log(`${colors.red}❌ לא הצלחתי להתחבר כ-Super Admin!${colors.reset}`);
+      console.log(`${colors.yellow}⚠️  ודא שהרצת את הסקריפט: npm run create-admin${colors.reset}`);
+    }
+    await delay(300);
+
+    // 5.2 קבלת רשימת משתמשים (Admin)
+    subsection('5.2 קבלת רשימת כל המשתמשים (Admin)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/users?limit=20&page=1`, {
+      headers: { Authorization: `Bearer ${users.superAdmin.token}` },
+    });
+    data = await res.json();
+    log('Get Users List (Admin)', res.status, data, Date.now() - start);
+    recordTest('Get Users List (Admin)', res.status === 200, res.status);
+    await delay(300);
+
+    // 5.3 חיפוש משתמשים
+    subsection('5.3 חיפוש משתמשים לפי שם');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/users?search=משה`, {
+      headers: { Authorization: `Bearer ${users.superAdmin.token}` },
+    });
+    data = await res.json();
+    log('Search Users (Admin)', res.status, data, Date.now() - start);
+    recordTest('Search Users (Admin)', res.status === 200, res.status);
+    await delay(500);
+
+    // ==========================================
+    // חלק 6: ניהול אדמינים (Admin Management) ✅ חדש
+    // ==========================================
+    section('⚡ חלק 6: ניהול אדמינים (Admin Management)');
+
+    // 6.1 קבלת רשימת אדמינים
+    subsection('6.1 קבלת רשימת כל האדמינים');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/admin`, {
+      headers: { Authorization: `Bearer ${users.superAdmin.token}` },
+    });
+    data = await res.json();
+    log('Get Admins List', res.status, data, Date.now() - start);
+    recordTest('Get Admins List', res.status === 200, res.status);
+    await delay(300);
+
+    // 6.2 מתן הרשאות ADMIN למשתמש רגיל
+    subsection('6.2 מתן הרשאות ADMIN למשתמש רגיל');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/admin/grant`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.superAdmin.token}` 
+      },
+      body: JSON.stringify({
+        userId: users.regular2.id,
+        adminLevel: 'ADMIN',
+        notes: 'Admin granted via API test'
+      }),
+    });
+    data = await res.json();
+    log('Grant ADMIN Privileges', res.status, data, Date.now() - start);
+    recordTest('Grant ADMIN Privileges', res.status === 200, res.status);
+    await delay(300);
+
+    // 6.3 ניסיון מתן הרשאות ללא Super Admin (צריך להיכשל)
+    subsection('6.3 ניסיון מתן הרשאות ע"י משתמש רגיל (צריך להיכשל - 403)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/admin/grant`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.regular.token}` 
+      },
+      body: JSON.stringify({
+        userId: users.regular.id,
+        adminLevel: 'ADMIN'
+      }),
+    });
+    data = await res.json();
+    log('Grant Admin Without Permission', res.status, data, Date.now() - start);
+    recordTest('Grant Admin Without Permission Should Fail', res.status === 403, res.status);
+    await delay(300);
+
+    // 6.4 ניסיון מתן הרשאות למשתמש לא קיים (צריך להיכשל)
+    subsection('6.4 מתן הרשאות למשתמש לא קיים (צריך להיכשל - 404)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/admin/grant`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.superAdmin.token}` 
+      },
+      body: JSON.stringify({
+        userId: '00000000-0000-0000-0000-000000000000',
+        adminLevel: 'ADMIN'
+      }),
+    });
+    data = await res.json();
+    log('Grant Admin to Non-Existent User', res.status, data, Date.now() - start);
+    recordTest('Grant Admin Non-Existent User Should Fail', res.status === 404, res.status);
+    await delay(300);
+
+    // 6.5 ניסיון מתן הרשאות כפולות (צריך להיכשל)
+    subsection('6.5 ניסיון מתן הרשאות כפולות (צריך להיכשל - 409)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/admin/grant`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.superAdmin.token}` 
+      },
+      body: JSON.stringify({
+        userId: users.regular2.id,
+        adminLevel: 'SUPER_ADMIN'
+      }),
+    });
+    data = await res.json();
+    log('Grant Duplicate Admin', res.status, data, Date.now() - start);
+    recordTest('Grant Duplicate Admin Should Fail', res.status === 409, res.status);
+    await delay(300);
+
+    // 6.6 בדיקה שהמשתמש שקיבל הרשאות יכול לגשת למסלולי Admin
+    subsection('6.6 בדיקה שמשתמש עם הרשאות ADMIN יכול לגשת');
+    
+    // התחבר מחדש כדי לקבל טוקן מעודכן
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: users.regular2.email,
+        password: users.regular2.password
+      }),
+    });
+    data = await res.json();
+    
+    if (data.success && data.data) {
+      users.regular2.token = data.data.token;
+      console.log(`${colors.green}✅ התחברות מחדש עם הרשאות חדשות${colors.reset}`);
+      console.log(`${colors.green}✅ Admin Level: ${data.data.user.adminLevel}${colors.reset}`);
+    }
+    await delay(200);
+
+    // נסה לגשת לרשימת משתמשים
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/users`, {
+      headers: { Authorization: `Bearer ${users.regular2.token}` },
+    });
+    data = await res.json();
+    log('New Admin Access Users List', res.status, data, Date.now() - start);
+    recordTest('New Admin Can Access Users', res.status === 200, res.status);
+    await delay(300);
+
+    // 6.7 שלילת הרשאות אדמין
+    subsection('6.7 שלילת הרשאות אדמין');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/admin/revoke`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.superAdmin.token}` 
+      },
+      body: JSON.stringify({
+        userId: users.regular2.id
+      }),
+    });
+    data = await res.json();
+    log('Revoke Admin Privileges', res.status, data, Date.now() - start);
+    recordTest('Revoke Admin Privileges', res.status === 200, res.status);
+    await delay(300);
+
+    // 6.8 בדיקה שאחרי שלילת הרשאות אין גישה
+    subsection('6.8 בדיקה שאחרי שלילה אין גישה (צריך להיכשל - 403)');
+    
+    // התחבר מחדש
+    res = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: users.regular2.email,
+        password: users.regular2.password
+      }),
+    });
+    data = await res.json();
+    
+    if (data.success && data.data) {
+      users.regular2.token = data.data.token;
+    }
+    await delay(200);
+
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/users`, {
+      headers: { Authorization: `Bearer ${users.regular2.token}` },
+    });
+    data = await res.json();
+    log('Revoked Admin Access Users', res.status, data, Date.now() - start);
+    recordTest('Revoked Admin Cannot Access', res.status === 403, res.status);
+    await delay(500);
+
+    // ==========================================
+    // חלק 7: בדיקות Validation
+    // ==========================================
+    section('✅ חלק 7: בדיקות Validation');
+
+    // 7.1 רישום עם אימייל לא תקין
+    subsection('7.1 רישום עם אימייל לא תקין (צריך להיכשל - 400)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'invalid-email-format',
+        password: 'Password123!',
+        firstName: 'Test',
+        lastName: 'User'
+      }),
+    });
+    data = await res.json();
+    log('Register Invalid Email', res.status, data, Date.now() - start);
+    recordTest('Register Invalid Email Should Fail', res.status === 400, res.status);
+    await delay(300);
+
+    // 7.2 רישום עם סיסמה קצרה מדי
+    subsection('7.2 רישום עם סיסמה קצרה מדי (צריך להיכשל - 400)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: `test-${Date.now()}@test.com`,
+        password: '123',
+        firstName: 'Test',
+        lastName: 'User'
+      }),
+    });
+    data = await res.json();
+    log('Register Weak Password', res.status, data, Date.now() - start);
+    recordTest('Register Weak Password Should Fail', res.status === 400, res.status);
+    await delay(300);
+
+    // 7.3 מתן הרשאות עם adminLevel לא תקין
+    subsection('7.3 מתן הרשאות עם adminLevel לא תקין (צריך להיכשל - 400)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/admin/grant`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${users.superAdmin.token}` 
+      },
+      body: JSON.stringify({
+        userId: users.regular.id,
+        adminLevel: 'INVALID_LEVEL'
+      }),
+    });
+    data = await res.json();
+    log('Grant Invalid Admin Level', res.status, data, Date.now() - start);
+    recordTest('Grant Invalid Admin Level Should Fail', res.status === 400, res.status);
+    await delay(500);
+
+    // ==========================================
+    // חלק 8: מחיקת חשבונות
+    // ==========================================
+    section('🗑️ חלק 8: מחיקת חשבונות (Account Deletion)');
+
+    // 8.1 מחיקה רכה (Soft Delete)
+    subsection('8.1 מחיקה רכה של חשבון משתמש');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/me`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${users.regular.token}` },
+    });
+    data = await res.json();
+    log('Soft Delete Account', res.status, data, Date.now() - start);
+    recordTest('Soft Delete Account', res.status === 200, res.status);
+    await delay(300);
+
+    // 8.2 ניסיון התחברות לאחר מחיקה (צריך להיכשל)
+    subsection('8.2 התחברות לאחר מחיקה (צריך להיכשל - 401)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: users.regular.email,
+        password: users.regular.password
+      }),
+    });
+    data = await res.json();
+    log('Login After Soft Delete', res.status, data, Date.now() - start);
+    recordTest('Login After Delete Should Fail', res.status === 401, res.status);
+    await delay(300);
+
+    // 8.3 מחיקה קשה (Hard Delete) - Super Admin בלבד
+    subsection('8.3 מחיקה קשה של משתמש (SUPER_ADMIN only)');
+    
+    // צור משתמש חדש למחיקה
+    const tempUser = {
+      email: `temp-${Date.now()}@test.com`,
+      password: 'TempPass123!',
+      id: ''
+    };
+    
+    res = await fetch(`${BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: tempUser.email,
+        password: tempUser.password
+      }),
+    });
+    data = await res.json();
+    
+    if (data.success && data.data) {
+      tempUser.id = data.data.user.id;
+      console.log(`${colors.gray}✓ משתמש זמני נוצר: ${tempUser.id}${colors.reset}`);
+    }
+    await delay(200);
+
+    // מחק אותו לצמיתות
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/users/${tempUser.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${users.superAdmin.token}` },
+    });
+    data = await res.json();
+    log('Hard Delete User (Super Admin)', res.status, data, Date.now() - start);
+    recordTest('Hard Delete User', res.status === 200, res.status);
+    await delay(300);
+
+    // 8.4 ניסיון מחיקה קשה ללא הרשאות (צריך להיכשל)
+    subsection('8.4 מחיקה קשה ללא הרשאות (צריך להיכשל - 403)');
+    start = Date.now();
+    res = await fetch(`${BASE_URL}/users/${users.regular2.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${users.regular2.token}` },
+    });
+    data = await res.json();
+    log('Hard Delete Without Permission', res.status, data, Date.now() - start);
+    recordTest('Hard Delete Without Permission Should Fail', res.status === 403, res.status);
+    await delay(500);
+
+    // ==========================================
+    // סיכום וסטטיסטיקות
+    // ==========================================
+    printSummary();
+
+  } catch (err) {
+    console.error(`${colors.red}
+╔════════════════════════════════════════════════════════════════════╗
+║                         ❌ שגיאה קריטית! ❌                        ║
+╚════════════════════════════════════════════════════════════════════╝
+${colors.reset}`);
+    console.error(err);
+    console.error(`\n${colors.yellow}💡 טיפ: ודא שהשרת רץ על http://localhost:3005${colors.reset}`);
+    process.exit(1);
+  }
+}
+
+// ==========================================
+// פונקציית הדפסת סיכום
+// ==========================================
+function printSummary() {
+  console.log(`\n${colors.magenta}${colors.bright}
+╔════════════════════════════════════════════════════════════════════╗
+║              ✅ כל הבדיקות הושלמו! ✅                              ║
+╚════════════════════════════════════════════════════════════════════╝
+${colors.reset}`);
+
+  console.log(`${colors.cyan}
+📊 סיכום תוצאות:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${colors.reset}`);
+
+  const passRate = ((testResults.passed / testResults.total) * 100).toFixed(1);
+  const passColor = passRate >= 90 ? colors.green : passRate >= 70 ? colors.yellow : colors.red;
+
+  console.log(`${colors.bright}סה"כ בדיקות:${colors.reset} ${testResults.total}`);
+  console.log(`${colors.green}✅ עברו:${colors.reset} ${testResults.passed}`);
+  console.log(`${colors.red}❌ נכשלו:${colors.reset} ${testResults.failed}`);
+  console.log(`${passColor}📈 אחוז הצלחה:${colors.reset} ${passRate}%\n`);
+
+  // פירוט לפי קטגוריות
+  console.log(`${colors.cyan}פירוט לפי קטגוריות:${colors.reset}`);
+  console.log(`${colors.gray}${'─'.repeat(70)}${colors.reset}`);
+  
+  const categories = [
+    { name: 'Authentication & Login', tests: testResults.tests.slice(0, 8) },
+    { name: 'Profile Management', tests: testResults.tests.slice(8, 13) },
+    { name: 'User Access', tests: testResults.tests.slice(13, 15) },
+    { name: 'Authorization & Security', tests: testResults.tests.slice(15, 18) },
+    { name: 'Super Admin Access', tests: testResults.tests.slice(18, 21) },
+    { name: 'Admin Management', tests: testResults.tests.slice(21, 29) },
+    { name: 'Validation', tests: testResults.tests.slice(29, 32) },
+    { name: 'Account Deletion', tests: testResults.tests.slice(32) }
+  ];
+
+  categories.forEach(cat => {
+    const passed = cat.tests.filter(t => t.passed).length;
+    const total = cat.tests.length;
+    const icon = passed === total ? '✅' : passed > 0 ? '⚠️' : '❌';
+    console.log(`  ${icon} ${cat.name}: ${passed}/${total}`);
+  });
+
+  // רשימת בדיקות שנכשלו
+  const failed = testResults.tests.filter(t => !t.passed);
+  if (failed.length > 0) {
+    console.log(`\n${colors.red}${colors.bright}בדיקות שנכשלו:${colors.reset}`);
+    console.log(`${colors.gray}${'─'.repeat(70)}${colors.reset}`);
+    failed.forEach(test => {
+      console.log(`  ${colors.red}❌${colors.reset} ${test.name} (${test.status})`);
+      if (test.message) {
+        console.log(`     ${colors.gray}→ ${test.message}${colors.reset}`);
+      }
+    });
+  }
+
+  console.log(`\n${colors.cyan}${'━'.repeat(70)}${colors.reset}`);
+  console.log(`${colors.gray}🕐 זמן סיום: ${new Date().toLocaleString('he-IL')}${colors.reset}\n`);
+
+  // המלצות
+  if (passRate < 100) {
+    console.log(`${colors.yellow}💡 המלצות:${colors.reset}`);
+    if (failed.some(t => t.name.includes('Super Admin'))) {
+      console.log(`   • הרץ: ${colors.cyan}npm run create-admin${colors.reset} ליצירת Super Admin`);
+    }
+    if (failed.some(t => t.status >= 500)) {
+      console.log(`   • בדוק לוגים בשרת - יש שגיאות צד שרת (500+)`);
+    }
+    if (failed.some(t => t.status === 404)) {
+      console.log(`   • יתכן שחלק מה-endpoints חסרים`);
+    }
+    console.log();
+  } else {
+    console.log(`${colors.green}${colors.bright}
+🎉 מעולה! כל הבדיקות עברו בהצלחה! 🎉
+${colors.reset}`);
+  }
+}
+
+// ==========================================
+// הרצת הבדיקות
+// ==========================================
+console.log(`${colors.cyan}Starting comprehensive API tests...${colors.reset}\n`);
+runComprehensiveTests();

@@ -1,0 +1,19 @@
+/blog-platform
+├── 📁 prisma                # הגדרות Prisma (Schema, Migrations, Seeds)
+│   └── schema.prisma
+├── 📁 src                   # קוד המקור של האפליקציה
+│   ├── 📁 config            # הגדרות מערכת (Environment variables, Passport, Cloudinary)
+│   ├── 📁 controllers       # טיפול בבקשות HTTP (req, res) - השכבה העליונה
+│   ├── 📁 services          # לוגיקה עסקית (Business Logic) - השכבה המרכזית
+│   ├── 📁 routes            # הגדרת נתיבי ה-API וחיבור לקונטרולרים
+│   ├── 📁 middlewares       # פונקציות ביניים (Auth, Error Handler, Rate Limiter)
+│   ├── 📁 validations       # סכמות אימות נתונים (מומלץ להשתמש ב-Zod)
+│   ├── 📁 types             # הגדרות TypeScript (Interfaces, Types, Enum)
+│   ├── 📁 utils             # פונקציות עזר (AppError, Hash, JWT, Pagination)
+│   ├── 📁 lib               # אתחול ספריות חיצוניות (Prisma Client, Redis וכו')
+│   ├── app.ts               # הגדרת Express וחיבור Middlewares
+│   └── server.ts            # נקודת הכניסה (Entry point) - הפעלת השרת
+├── 📁 tests                 # בדיקות יחידה ובדיקות אינטגרציה
+├── .env                     # משתני סביבה
+├── tsconfig.json            # הגדרות TypeScript
+└── package.json
